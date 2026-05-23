@@ -135,7 +135,7 @@ Judul & : Perancangan Program Parallel Polynomial Interpolation \\
 \vspace{0.7cm}
 
 \noindent
-Interpolasi polinomial merupakan metode numerik untuk membangun polinom yang melalui sekumpulan titik data. Newton Divided Difference membentuk koefisien polinom melalui tabel divided difference. Makalah ini merancang algoritma paralel untuk \textbf{menghitung koefisien} polinom Newton. Pada setiap \textbf{tingkat} tabel yang sama, perhitungan terhadap indeks $i$ dapat dilakukan secara independen dan dibagi ke $p$ thread; rantai tingkat $L=1,\ldots,n$ tetap dieksekusi berurutan karena tingkat $L+1$ membutuhkan seluruh hasil tingkat $L$. Pengujian numerik dilakukan dengan $n=32768$ dan variasi prosessornya $p\in\{1,2,4,8\}$. Waktu serial $T_1$ diukur sekali sebagai acuan semua perbandingan. Hasil terbaik pada $p=4$ (percepatan $S_p\approx 1{,}54$, efisiensi $E_p\approx 38\%$). Pada $p=8$, $S_p\approx 0{,}65$ karena waktu koordinasi antar-tingkat dan pembagian kerja yang mengecil melebihi keuntungan paralelisasi.
+Interpolasi polinomial merupakan metode numerik untuk membangun polinom yang melalui sekumpulan titik data. Newton Divided Difference membentuk koefisien polinom melalui tabel divided difference. Makalah ini merancang algoritma paralel untuk \textbf{menghitung koefisien} polinom Newton. Pada setiap \textbf{tingkat} tabel yang sama, perhitungan terhadap indeks $i$ dapat dilakukan secara independen dan dibagi ke $p$ thread; rantai tingkat $\texttt{level}=1,\ldots,n-1$ tetap dieksekusi berurutan karena tingkat berikutnya membutuhkan seluruh hasil tingkat sebelumnya. Pengujian numerik dilakukan dengan $n=32768$ titik dan variasi jumlah thread $p\in\{1,2,4,8\}$. Waktu serial $T_1$ diukur sekali sebagai acuan semua perbandingan. Hasil terbaik pada $p=4$ (percepatan $S_p\approx 1{,}54$, efisiensi $E_p\approx 38\%$). Pada $p=8$, $S_p\approx 0{,}65$ karena waktu koordinasi antar-tingkat dan pembagian kerja yang mengecil melebihi keuntungan paralelisasi.
 
 \noindent \textbf{Kata kunci:} Interpolasi Polinomial, Newton Divided Difference, Algoritma Paralel, Analisis Kompleksitas, Percepatan, Efisiensi
 
@@ -198,22 +198,25 @@ dengan $T_1$ waktu eksekusi serial dan $T_p$ waktu eksekusi dengan $p$ thread. P
 % =====================================================
 
 \subsection{Problem}
-Diberikan $n+1$ titik, hitung koefisien Newton $[a_0,\ldots,a_n]$ dari divided difference. Fungsi uji: $f(x)=x^3-2x+1$, dengan node $x_i=i$ agar stabil untuk $n$ besar.
+Diberikan $n$ titik data $(x_i,y_i)$, $i=0,\ldots,n-1$ (sesuai \texttt{x.size()} pada program), hitung koefisien Newton $[a_0,\ldots,a_{n-1}]$. Fungsi uji: $f(x)=x^3-2x+1$, dengan node $x_i=i$ agar stabil untuk $n$ besar.
 
 \subsection{Skema dua larik per tingkat}
 Data awal: $\mathrm{prev}[i]=y_i$. Untuk setiap tingkat $\texttt{level}=1,\ldots,n-1$ (sesuai loop program):
 \[
-\mathrm{curr}[i]=\frac{\mathrm{prev}[i+1]-\mathrm{prev}[i]}{x_{i+L}-x_i}, \quad
-a_L=\mathrm{curr}[0],
+\mathrm{curr}[i]=\frac{\mathrm{prev}[i+1]-\mathrm{prev}[i]}{x_{i+\texttt{level}}-x_i}, \quad
+a_{\texttt{level}}=\mathrm{curr}[0],
 \]
-lalu $\mathrm{prev}$ dan $\mathrm{curr}$ ditukar peran. Perulangan \textbf{tingkat} $L$ dieksekusi secara \textbf{berurutan}. Pada setiap tingkat, perulangan \textbf{indeks} $i$ dibagi ke $p$ thread jika $p>1$; kerja dibagi dalam blok-blok berukuran tetap agar pembebanan antar-thread seimbang.
+lalu $\mathrm{prev}$ dan $\mathrm{curr}$ ditukar peran (\texttt{prev.swap(curr)}). Perulangan \textbf{tingkat} dieksekusi secara \textbf{berurutan} ($\texttt{level}=1,\ldots,n-1$). Jika \texttt{parallel} dan \texttt{num\_threads}$>1$, perulangan \textbf{indeks} $i$ pada setiap tingkat diparalelkan dengan OpenMP \texttt{taskloop} dan \texttt{grainsize(4096)} (bukan pembagian blok manual per thread).
 
 \begin{bluebox}
 \textbf{Catatan desain:} Tidak ada ambang batas adaptif yang mematikan paralelisasi pada tingkat akhir. Setiap tingkat---termasuk yang hanya memiliki sedikit elemen---tetap memakai pembagian kerja yang sama, karena koordinasi global hanya dilakukan sekali untuk seluruh rantai $L$, bukan diulang tiap tingkat.
 \end{bluebox}
 
+\noindent\textbf{Repositori program:} Kode sumber lengkap (C++17, OpenMP), benchmark, dan grafik tersedia di repositori GitHub berikut:\\
+\url{https://github.com/FarisNaufaldi/uas-newton-parallel/tree/main}
+
 \subsection{Pseudocode (sesuai \texttt{newton\_parallel.cpp})}
-Pseudocode berikut mengikuti fungsi \texttt{newton\_coef\_compute} dan cabang OpenMP pada program, tanpa perubahan logika.
+Pseudocode berikut mengikuti fungsi \texttt{newton\_coef\_compute} dan cabang OpenMP pada repositori di atas, tanpa perubahan logika.
 
 \begin{algorithm}[H]
 \caption{\texttt{newton\_coef\_compute} --- inti perhitungan koefisien}
@@ -328,16 +331,16 @@ $T_{1,\mathrm{baseline}} \leftarrow$ \texttt{measure\_serial\_baseline}($n{=}327
     loopline/.style={->, thick, myred}
 ]
     \node[box] (start) {Input $(x_i,y_i)$; $a_0=y_0$; isi $\mathrm{prev}\leftarrow y$};
-    \node[box, below=of start] (omp) {Inisialisasi $p$ thread};
-    \node[box, below=of omp] (lev) {Untuk $L=1,\ldots,n-1$ (\textbf{berurutan})};
-    \node[box, below=of lev] (task) {Bagi $i=0,\ldots,n-L-1$ ke $p$ thread};
+    \node[box, below=of start] (omp) {Inisialisasi $p$ thread; \texttt{omp\_set\_num\_threads}};
+    \node[box, below=of omp] (lev) {Untuk $\texttt{level}=1,\ldots,n-1$ (\textbf{berurutan})};
+    \node[box, below=of lev] (task) {\texttt{taskloop} $i=0,\ldots,n-\texttt{level}-1$};
     \node[pbox, below=0.55cm of task] (t1) {Thread 1};
     \node[pbox, right=of t1] (t2) {Thread 2};
     \node[font=\footnotesize, right=0.15cm of t2] (tdots) {$\cdots$};
     \node[pbox, right=0.15cm of tdots] (tp) {Thread $p$};
-    \node[box, below=0.75cm of t2] (sync) {Tunggu selesai semua $i$ pada tingkat $L$};
-    \node[box, below=of sync] (swap) {$a_L=\mathrm{curr}[0]$; tukar $\mathrm{prev}/\mathrm{curr}$};
-    \node[box, below=of swap, minimum width=0.45\linewidth] (out) {Output $[a_0,\ldots,a_n]$};
+    \node[box, below=0.75cm of t2] (sync) {Sinkronisasi tingkat (\texttt{taskloop} selesai)};
+    \node[box, below=of sync] (swap) {$\texttt{coef[level]=curr[0]}$; \texttt{prev.swap(curr)}};
+    \node[box, below=of swap, minimum width=0.45\linewidth] (out) {Output $[a_0,\ldots,a_{n-1}]$};
 
     \coordinate (loopBot) at ([xshift=-0.22\linewidth]swap.west);
     \coordinate (loopTop) at (loopBot |- lev.west);
@@ -348,19 +351,19 @@ $T_{1,\mathrm{baseline}} \leftarrow$ \texttt{measure\_serial\_baseline}($n{=}327
     \draw[line] (task.south) -- (tp.north);
     \draw[line] (t1) -- (sync); \draw[line] (t2) -- (sync); \draw[line] (tp) -- (sync);
     \draw[line] (sync) -- (swap);
-    \draw[line] (swap) -- (out) node[midway, right, lab, xshift=2pt] {setelah $L=n{-}1$};
+    \draw[line] (swap) -- (out) node[midway, right, lab, xshift=2pt] {setelah $\texttt{level}=n{-}1$};
     \draw[loopline] (swap.west) -- (loopBot) -- (loopTop) -- (lev.west);
-    \node[lab, anchor=east] at ([xshift=-0.08cm]loopBot) {$L \leftarrow L{+}1$\\{\scriptsize (ulang tingkat)}};
+    \node[lab, anchor=east] at ([xshift=-0.08cm]loopBot) {$\texttt{level}\leftarrow \texttt{level}+1$};
 \end{tikzpicture}
 \end{adjustbox}
-\caption{Alur algoritma paralel: inisialisasi $p$ thread; tingkat $L$ berurutan; pembagian indeks $i$; pertukaran larik tiap tingkat}
+\caption{Alur algoritma paralel (cabang OpenMP): satu region \texttt{parallel}; tingkat \texttt{level} berurutan; \texttt{taskloop} pada $i$; swap buffer tiap tingkat}
 \end{figure}
 
 \subsection{Prosedur pengukuran waktu}
 Gambar~1 menggambarkan \textbf{satu kali} perhitungan penuh koefisien. Pengujian numerik menambah parameter:
 
 \begin{enumerate}[noitemsep]
-    \item \textbf{Perhitungan penuh} = satu kali alur Gambar~1 (semua tingkat $L$), menghasilkan $[a_0,\ldots,a_n]$.
+    \item \textbf{Perhitungan penuh} = satu kali alur Gambar~1 (semua tingkat \texttt{level}), menghasilkan $[a_0,\ldots,a_{n-1}]$.
     \item \textbf{Pengulangan dalam} ($m=5$) --- dalam satu interval pengukuran: jalankan perhitungan penuh $m$ kali berturut-turut; dicatat \textbf{total waktu} $m$ run.
     \item \textbf{Pengulangan luar} ($r=10$) --- interval (2) diulang $r$ kali; nilai di tabel adalah \textbf{rata-rata} dari $r$ total waktu.
 \end{enumerate}
@@ -379,12 +382,14 @@ Baseline $T_1$: $r$ sampel (masing-masing $m$ kali serial penuh), dirata-rata. U
 \begin{itemize}[noitemsep]
     \item Ukuran masalah: $n=32768$ titik interpolasi.
     \item Variasi jumlah thread (worker): $p\in\{1,2,4,8\}$.
-    \item Pengulangan pengukuran: $r=10$, $m=5$ (Subbab~3.3).
-    \item Fungsi uji dan node seperti Subbab~3.1; hasil koefisien serial dan paralel diverifikasi identik (selisih nol).
+    \item Pengulangan pengukuran: $r=10$, $m=5$ (Subbab~3.4); argumen program \texttt{./newton\_parallel [n] [repeat] [inner\_iters]}.
+    \item Fungsi uji dan node seperti Subbab~3.1; hasil koefisien serial dan paralel diverifikasi identik (\texttt{max\_abs\_diff}$=0$).
+    \item Contoh polinom terbaca: \texttt{output\_polinom\_newton.txt} dengan $n=8$ titik (\texttt{DEFAULT\_N\_OUTPUT}), terpisah dari benchmark $n=32768$.
 \end{itemize}
 
+\newpage
 \subsection{Catatan implementasi}
-Program \texttt{newton\_parallel.cpp} (C++17, OpenMP \texttt{libomp}) mengimplementasikan Algoritma~1--2 secara langsung: satu region \texttt{\#pragma omp parallel}, loop \texttt{level} di dalam \texttt{\#pragma omp single}, loop $i$ pada \texttt{\#pragma omp taskloop} dengan \texttt{grainsize(4096)}, lalu \texttt{coef[level]=curr[0]} dan \texttt{prev.swap(curr)} setelah setiap tingkat (sinkronisasi implisit \texttt{taskloop}). Baseline $T_1$ diukur \textbf{sekali} (Algoritma~2) dan dipakai sebagai penyebut $S_p$ pada semua baris tabel. Untuk $p=1$, kondisi \texttt{num\_threads}$\leq 1$ memaksa jalur serial meskipun \texttt{parallel=true}, sehingga $T_p=T_1$ dan $S_p=1$.
+Program \texttt{newton\_parallel.cpp} (C++17, OpenMP \texttt{libomp}) mengimplementasikan Algoritma~1--2 secara langsung: satu region \texttt{\#pragma omp parallel}, loop \texttt{level} di dalam \texttt{\#pragma omp single}, loop $i$ pada \texttt{\#pragma omp taskloop} dengan \texttt{grainsize(4096)}, lalu \texttt{coef[level]=curr[0]} dan \texttt{prev.swap(curr)} setelah setiap tingkat (sinkronisasi implisit \texttt{taskloop}). Sebelum benchmark, program melakukan \textbf{warm-up} serial dan paralel (8 thread) serta verifikasi koefisien paralel 8 thread vs serial. Waktu dicatat dalam milidetik di dalam program, ditampilkan dalam \textbf{detik} pada tabel/CSV (\texttt{ms\_to\_sec}). Baseline $T_1$ diukur \textbf{sekali} (Algoritma~2) dan dipakai sebagai penyebut $S_p$ pada semua baris tabel. Untuk $p=1$, kondisi \texttt{num\_threads}$\leq 1$ memaksa jalur serial meskipun \texttt{parallel=true}, sehingga $T_p=T_1$ dan $S_p=1$.
 
 % =====================================================
 \section{Hasil Simulasi dan Analisis}
