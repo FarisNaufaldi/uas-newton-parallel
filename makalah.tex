@@ -1,0 +1,510 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[indonesian]{babel}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage[table]{xcolor}
+\usepackage{colortbl}
+\usepackage{tikz}
+\usetikzlibrary{positioning,shapes.geometric,arrows.meta,calc}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{fancyhdr}
+\usepackage{listings}
+\usepackage{mdframed}
+\usepackage{setspace}
+\usepackage{multirow}
+\usepackage{adjustbox}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\SetAlgoLined
+\SetKwComment{tcp}{$\triangleright$ }{}
+\SetKwProg{Proc}{Procedure}{:}{}
+\SetKwProg{Fn}{Function}{:}{}
+
+\geometry{margin=2cm}
+\setstretch{1.0}
+
+\definecolor{myblue}{RGB}{35,87,137}
+\definecolor{myred}{RGB}{180,40,40}
+\definecolor{mygreen}{RGB}{45,125,50}
+\definecolor{myorange}{RGB}{214,125,31}
+\definecolor{lightblue}{RGB}{232,242,252}
+\definecolor{lightred}{RGB}{252,235,235}
+\definecolor{lightgreen}{RGB}{234,247,235}
+\definecolor{lightorange}{RGB}{255,244,230}
+\definecolor{grayline}{RGB}{90,90,90}
+\definecolor{codebg}{RGB}{247,247,247}
+\definecolor{headergray}{RGB}{235,235,235}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=myblue,
+    citecolor=myblue,
+    urlcolor=myblue,
+    pdftitle={Parallel Newton Divided Difference},
+    pdfauthor={Muhammad Faris Naufaldi}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Parallel Newton Divided Difference}
+\fancyhead[R]{Rancangan dan Analisa Algoritma}
+\fancyfoot[C]{\thepage}
+
+\lstdefinestyle{mystyle}{
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\small,
+    frame=single,
+    rulecolor=\color{grayline},
+    breaklines=true,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    keywordstyle=\color{myblue}\bfseries,
+    commentstyle=\color{mygreen},
+    stringstyle=\color{myred}
+}
+\lstset{style=mystyle}
+
+\newmdenv[
+    linecolor=myblue, linewidth=1.2pt, backgroundcolor=lightblue,
+    roundcorner=6pt, skipabove=10pt, skipbelow=10pt
+]{bluebox}
+\newmdenv[
+    linecolor=mygreen, linewidth=1.2pt, backgroundcolor=lightgreen,
+    roundcorner=6pt, skipabove=10pt, skipbelow=10pt
+]{greenbox}
+\newmdenv[
+    linecolor=myorange, linewidth=1.2pt, backgroundcolor=lightorange,
+    roundcorner=6pt, skipabove=10pt, skipbelow=10pt
+]{orangebox}
+
+\begin{document}
+
+% =====================================================
+% COVER
+% =====================================================
+\begin{titlepage}
+\centering
+\vspace*{1.2cm}
+\includegraphics[width=3cm]{image.png}\\[0.9cm]
+{\large \textbf{UNIVERSITAS INDONESIA}}\\[2.2cm]
+{\large \textbf{
+PERANCANGAN PROGRAM PARALLEL POLYNOMIAL INTERPOLATION\\[0.2cm]
+DENGAN NEWTON DIVIDED DIFFERENCE METHODS\\[0.2cm]
+DENGAN MODEL KOMPUTASI PARALEL
+}}\\[3cm]
+{\large \textbf{
+Muhammad Faris Naufaldi\\
+2306153843
+}}
+\vfill
+{\normalsize \textbf{
+FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM\\
+PROGRAM STUDI MATEMATIKA\\
+DEPOK\\
+MEI 2026
+}}
+\end{titlepage}
+
+% =====================================================
+% ABSTRAK
+% =====================================================
+\begin{center}
+\textbf{ABSTRAK}
+\end{center}
+\vspace{0.4cm}
+
+\noindent
+\begin{tabular}{@{}ll}
+Nama & : Muhammad Faris Naufaldi \\
+NPM & : 2306153843 \\
+Mata Kuliah & : Rancangan dan Analisa Algoritma \\
+Judul & : Perancangan Program Parallel Polynomial Interpolation \\
+& \quad dengan Newton Divided Difference Methods
+\end{tabular}
+
+\vspace{0.7cm}
+
+\noindent
+Interpolasi polinomial merupakan metode numerik untuk membangun polinom yang melalui sekumpulan titik data. Newton Divided Difference membentuk koefisien polinom melalui tabel divided difference. Makalah ini merancang algoritma paralel untuk \textbf{menghitung koefisien} polinom Newton. Pada setiap \textbf{tingkat} tabel yang sama, perhitungan terhadap indeks $i$ dapat dilakukan secara independen dan dibagi ke $p$ thread; rantai tingkat $L=1,\ldots,n$ tetap dieksekusi berurutan karena tingkat $L+1$ membutuhkan seluruh hasil tingkat $L$. Pengujian numerik dilakukan dengan $n=32768$ dan variasi prosessornya $p\in\{1,2,4,8\}$. Waktu serial $T_1$ diukur sekali sebagai acuan semua perbandingan. Hasil terbaik pada $p=4$ (percepatan $S_p\approx 1{,}54$, efisiensi $E_p\approx 38\%$). Pada $p=8$, $S_p\approx 0{,}65$ karena waktu koordinasi antar-tingkat dan pembagian kerja yang mengecil melebihi keuntungan paralelisasi.
+
+\noindent \textbf{Kata kunci:} Interpolasi Polinomial, Newton Divided Difference, Algoritma Paralel, Analisis Kompleksitas, Percepatan, Efisiensi
+
+% =====================================================
+\section{Pendahuluan}
+% =====================================================
+
+\subsection{Latar Belakang}
+Interpolasi bertujuan membentuk fungsi atau polinom $P_n(x)$ yang memenuhi $P_n(x_i)=y_i$ pada titik-titik $(x_i,y_i)$. Metode Newton Divided Difference membentuk polinom dalam bentuk Newton dengan koefisien dari tabel divided difference. Untuk $n$ besar, pembentukan koefisien membutuhkan kerja $O(n^2)$.
+
+Pada setiap \textbf{tingkat} tabel, elemen-elemen dapat dihitung secara independen, sehingga perulangan indeks $i$ pada tingkat yang sama dapat diparalelkan. Antar-tingkat tidak dapat diparalelkan penuh karena tingkat $L+1$ membutuhkan seluruh hasil tingkat $L$.
+
+\begin{bluebox}
+\textbf{Ide utama:} Pembagian kerja pada dimensi $i$ per tingkat; rantai tingkat $L$ tetap berurutan (ketergantungan data).
+\end{bluebox}
+
+\subsection{Rumusan Masalah}
+\begin{enumerate}[label=\arabic*.]
+    \item Bagaimana prinsip kerja Newton Divided Difference untuk interpolasi polinomial?
+    \item Bagian mana dari algoritma yang dapat diparalelkan?
+    \item Bagaimana merancang algoritma paralel perhitungan koefisien dengan model pembagian kerja?
+    \item Bagaimana perbandingan waktu, percepatan ($S_p$), dan efisiensi ($E_p$) untuk variasi jumlah thread $p\in\{1,2,4,8\}$?
+\end{enumerate}
+
+\subsection{Tujuan}
+\begin{enumerate}[label=\arabic*.]
+    \item Menjelaskan problem interpolasi polinomial dengan Newton Divided Difference.
+    \item Merancang algoritma paralel perhitungan koefisien dengan dua larik sementara.
+    \item Mengimplementasikan dan menguji algoritma secara numerik.
+    \item Menganalisis percepatan, efisiensi, dan kompleksitas waktu algoritma.
+\end{enumerate}
+
+% =====================================================
+\section{Landasan Teori}
+% =====================================================
+
+\subsection{Interpolasi dan Newton Divided Difference}
+Diberikan titik $(x_0,y_0),\ldots,(x_n,y_n)$ dengan $x_i$ berbeda. Polinom interpolasi Newton:
+\[
+P_n(x)=a_0+a_1(x-x_0)+a_2(x-x_0)(x-x_1)+\cdots+a_n\prod_{j=0}^{n-1}(x-x_j).
+\]
+Koefisien $a_k$ diperoleh dari divided difference $f[x_0,\ldots,x_k]$, dengan rekursi
+\[
+f[x_i,\ldots,x_{i+k}]
+=\frac{f[x_{i+1},\ldots,x_{i+k}]-f[x_i,\ldots,x_{i+k-1}]}{x_{i+k}-x_i}.
+\]
+
+\subsection{Model Komputasi Paralel}
+Simbol $p$ menyatakan \textbf{jumlah thread} (worker) yang menjalankan bagian perhitungan secara bersamaan pada data bersama. Untuk setiap tingkat $L$ yang sama, himpunan indeks $i\in\{0,\ldots,n-L-1\}$ dibagi menjadi sub-himpunan yang diproses oleh masing-masing thread; setelah semua $i$ pada tingkat $L$ selesai, algoritma melanjutkan ke tingkat $L+1$. Model ini memisahkan \textbf{kerja paralel} (per indeks $i$) dan \textbf{kerja serial} (rantai tingkat $L$).
+
+\subsection{Percepatan dan Efisiensi}
+\[
+S_p = \frac{T_1}{T_p}, \qquad
+E_p = \frac{S_p}{p}\times 100\%,
+\]
+dengan $T_1$ waktu eksekusi serial dan $T_p$ waktu eksekusi dengan $p$ thread. Percepatan ideal linear memenuhi $S_p = p$. Nilai $S_p=1$ adalah \textbf{batas impas} (serial dan paralel sama cepat).
+
+% =====================================================
+\section{Problem dan Perancangan Algoritma}
+% =====================================================
+
+\subsection{Problem}
+Diberikan $n+1$ titik, hitung koefisien Newton $[a_0,\ldots,a_n]$ dari divided difference. Fungsi uji: $f(x)=x^3-2x+1$, dengan node $x_i=i$ agar stabil untuk $n$ besar.
+
+\subsection{Skema dua larik per tingkat}
+Data awal: $\mathrm{prev}[i]=y_i$. Untuk setiap tingkat $\texttt{level}=1,\ldots,n-1$ (sesuai loop program):
+\[
+\mathrm{curr}[i]=\frac{\mathrm{prev}[i+1]-\mathrm{prev}[i]}{x_{i+L}-x_i}, \quad
+a_L=\mathrm{curr}[0],
+\]
+lalu $\mathrm{prev}$ dan $\mathrm{curr}$ ditukar peran. Perulangan \textbf{tingkat} $L$ dieksekusi secara \textbf{berurutan}. Pada setiap tingkat, perulangan \textbf{indeks} $i$ dibagi ke $p$ thread jika $p>1$; kerja dibagi dalam blok-blok berukuran tetap agar pembebanan antar-thread seimbang.
+
+\begin{bluebox}
+\textbf{Catatan desain:} Tidak ada ambang batas adaptif yang mematikan paralelisasi pada tingkat akhir. Setiap tingkat---termasuk yang hanya memiliki sedikit elemen---tetap memakai pembagian kerja yang sama, karena koordinasi global hanya dilakukan sekali untuk seluruh rantai $L$, bukan diulang tiap tingkat.
+\end{bluebox}
+
+\subsection{Pseudocode (sesuai \texttt{newton\_parallel.cpp})}
+Pseudocode berikut mengikuti fungsi \texttt{newton\_coef\_compute} dan cabang OpenMP pada program, tanpa perubahan logika.
+
+\begin{algorithm}[H]
+\caption{\texttt{newton\_coef\_compute} --- inti perhitungan koefisien}
+\KwIn{vektor $x$, $y$; ukuran $n = |x|$; \texttt{num\_threads}; flag \texttt{parallel}}
+\KwOut{vektor \texttt{coef} $[a_0,\ldots,a_{n-1}]$}
+\KwData{vektor \texttt{prev}, \texttt{curr} (buffer sudah dialokasi)}
+\texttt{coef} $\leftarrow$ panjang $n$\;
+\texttt{prev} $\leftarrow y$\;
+\texttt{curr} $\leftarrow$ alokasi jika $|\texttt{curr}| < n$\;
+$\texttt{coef}[0] \leftarrow y[0]$\;
+\BlankLine
+\Proc{\texttt{compute\_range}(\texttt{level}, \texttt{i\_begin}, \texttt{i\_end})}{
+  \For{$i \leftarrow \texttt{i\_begin}$ \KwTo $\texttt{i\_end}-1$}{
+    $\texttt{denom} \leftarrow x[i+\texttt{level}] - x[i]$\;
+    $\texttt{curr}[i] \leftarrow (\texttt{prev}[i+1] - \texttt{prev}[i]) / \texttt{denom}$\;
+  }
+}
+\BlankLine
+\eIf{\texttt{parallel} \textbf{and} \texttt{num\_threads} $> 1$}{
+  \tcp{cabang OpenMP --- sama dengan \texttt{\#ifdef \_OPENMP}}
+  \texttt{omp\_set\_dynamic(0)}\;
+  \texttt{omp\_set\_num\_threads(num\_threads)}\;
+  \texttt{\#pragma omp parallel num\_threads(num\_threads) shared($x$, prev, curr, coef, $n$)}\;
+  \Indp
+  \texttt{\#pragma omp single}\;
+  \Indp
+  \For{$\texttt{level} \leftarrow 1$ \KwTo $n-1$}{
+    $\texttt{count} \leftarrow n - \texttt{level}$\;
+    \texttt{\#pragma omp taskloop shared(prev, curr, $x$, level) grainsize(4096)}\;
+    \For{$i \leftarrow 0$ \KwTo $\texttt{count}-1$}{
+      $\texttt{denom} \leftarrow x[i+\texttt{level}] - x[i]$\;
+      $\texttt{curr}[i] \leftarrow (\texttt{prev}[i+1] - \texttt{prev}[i]) / \texttt{denom}$\;
+    }
+    $\texttt{coef}[\texttt{level}] \leftarrow \texttt{curr}[0]$\;
+    \texttt{SWAP(prev, curr)}\;
+  }
+  \Indm\Indm
+  \textbf{return}\;
+}{
+  \tcp{jalur serial --- \texttt{parallel=false} atau \texttt{num\_threads}$\leq 1$}
+  \For{$\texttt{level} \leftarrow 1$ \KwTo $n-1$}{
+    $\texttt{count} \leftarrow n - \texttt{level}$\;
+    \texttt{compute\_range}(\texttt{level}, $0$, \texttt{count})\;
+    $\texttt{coef}[\texttt{level}] \leftarrow \texttt{curr}[0]$\;
+    \texttt{SWAP(prev, curr)}\;
+  }
+}
+\end{algorithm}
+
+\begin{algorithm}[H]
+\caption{Pembangkitan data dan benchmark (fungsi \texttt{main})}
+\Fn{\texttt{generate\_data}($x$, $y$, $n$)}{
+  \For{$i \leftarrow 0$ \KwTo $n-1$}{
+    $x[i] \leftarrow i$\;
+    $y[i] \leftarrow f_{\mathrm{test}}(x[i]) = x_i^3 - 2x_i + 1$\;
+  }
+}
+\BlankLine
+\Proc{\texttt{measure\_serial\_baseline}($x$, $y$, \texttt{repeat}, \texttt{inner\_iters})}{
+  \For{$r \leftarrow 0$ \KwTo \texttt{repeat}$-1$}{
+    $t_0 \leftarrow$ waktu sekarang\;
+    \For{$k \leftarrow 0$ \KwTo \texttt{inner\_iters}$-1$}{
+      \texttt{newton\_coef\_compute}($x$, $y$, \texttt{coef}, \texttt{prev}, \texttt{curr}, $1$, \textbf{false})\;
+    }
+    $t_1 \leftarrow$ waktu sekarang\;
+    $\texttt{samples}[r] \leftarrow t_1 - t_0$\;
+  }
+  \Return rata-rata(\texttt{samples})\;
+}
+\BlankLine
+\Proc{\texttt{run\_benchmark\_parallel}($x$, $y$, \texttt{num\_threads}, \texttt{repeat}, \texttt{inner\_iters}, $T_{1,\mathrm{baseline}}$, \texttt{coef\_ref})}{
+  \eIf{\texttt{num\_threads} $\leq 1$}{
+    $T_p \leftarrow T_{1,\mathrm{baseline}}$\;
+    $S_p \leftarrow 1$; $E_p \leftarrow 100\%$\;
+    \texttt{newton\_coef\_compute}($x$, $y$, \texttt{coef\_chk}, \ldots, $1$, \textbf{true})\;
+    \tcp{flag \texttt{parallel=true} tetapi $p\leq 1$ $\Rightarrow$ masuk jalur serial Algoritma~1}
+    selisih $\leftarrow \max_k |{\texttt{coef\_ref}}[k] - {\texttt{coef\_chk}}[k]|$\;
+  }{
+    \For{$r \leftarrow 0$ \KwTo \texttt{repeat}$-1$}{
+      $t_0 \leftarrow$ waktu sekarang\;
+      \For{$k \leftarrow 0$ \KwTo \texttt{inner\_iters}$-1$}{
+        \texttt{newton\_coef\_compute}($x$, $y$, \texttt{coef\_par}, \ldots, \texttt{num\_threads}, \textbf{true})\;
+      }
+      $t_1 \leftarrow$ waktu sekarang\;
+      $\texttt{parallel\_samples}[r] \leftarrow t_1 - t_0$\;
+    }
+    $T_p \leftarrow$ rata-rata(\texttt{parallel\_samples})\;
+    $S_p \leftarrow T_{1,\mathrm{baseline}} / T_p$\;
+    $E_p \leftarrow (S_p / \texttt{num\_threads}) \times 100\%$\;
+    selisih $\leftarrow \max_k |{\texttt{coef\_ref}}[k] - {\texttt{coef\_par}}[k]|$\;
+  }
+}
+\BlankLine
+$T_{1,\mathrm{baseline}} \leftarrow$ \texttt{measure\_serial\_baseline}($n{=}32768$, \texttt{repeat}$=10$, \texttt{inner\_iters}$=5$)\;
+\ForEach{$p \in \{1,2,4,8\}$}{
+  jalankan \texttt{run\_benchmark\_parallel} dengan \texttt{num\_threads} $= p$ dan $T_{1,\mathrm{baseline}}$ yang sama\;
+}
+\end{algorithm}
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\linewidth,center}
+\begin{tikzpicture}[
+    node distance=0.55cm and 0.35cm,
+    every node/.style={font=\footnotesize, align=center},
+    box/.style={draw=myblue, rounded corners=5pt, fill=lightblue,
+        minimum width=0.72\linewidth, minimum height=0.58cm, inner sep=3pt},
+    pbox/.style={draw=mygreen, rounded corners=5pt, fill=lightgreen,
+        minimum height=0.52cm, inner sep=2pt},
+    lab/.style={font=\scriptsize, align=center, inner sep=1pt},
+    line/.style={->, thick},
+    loopline/.style={->, thick, myred}
+]
+    \node[box] (start) {Input $(x_i,y_i)$; $a_0=y_0$; isi $\mathrm{prev}\leftarrow y$};
+    \node[box, below=of start] (omp) {Inisialisasi $p$ thread};
+    \node[box, below=of omp] (lev) {Untuk $L=1,\ldots,n-1$ (\textbf{berurutan})};
+    \node[box, below=of lev] (task) {Bagi $i=0,\ldots,n-L-1$ ke $p$ thread};
+    \node[pbox, below=0.55cm of task] (t1) {Thread 1};
+    \node[pbox, right=of t1] (t2) {Thread 2};
+    \node[font=\footnotesize, right=0.15cm of t2] (tdots) {$\cdots$};
+    \node[pbox, right=0.15cm of tdots] (tp) {Thread $p$};
+    \node[box, below=0.75cm of t2] (sync) {Tunggu selesai semua $i$ pada tingkat $L$};
+    \node[box, below=of sync] (swap) {$a_L=\mathrm{curr}[0]$; tukar $\mathrm{prev}/\mathrm{curr}$};
+    \node[box, below=of swap, minimum width=0.45\linewidth] (out) {Output $[a_0,\ldots,a_n]$};
+
+    \coordinate (loopBot) at ([xshift=-0.22\linewidth]swap.west);
+    \coordinate (loopTop) at (loopBot |- lev.west);
+
+    \draw[line] (start) -- (omp) -- (lev) -- (task);
+    \draw[line] (task.south) -- (t1.north);
+    \draw[line] (task.south) -- (t2.north);
+    \draw[line] (task.south) -- (tp.north);
+    \draw[line] (t1) -- (sync); \draw[line] (t2) -- (sync); \draw[line] (tp) -- (sync);
+    \draw[line] (sync) -- (swap);
+    \draw[line] (swap) -- (out) node[midway, right, lab, xshift=2pt] {setelah $L=n{-}1$};
+    \draw[loopline] (swap.west) -- (loopBot) -- (loopTop) -- (lev.west);
+    \node[lab, anchor=east] at ([xshift=-0.08cm]loopBot) {$L \leftarrow L{+}1$\\{\scriptsize (ulang tingkat)}};
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Alur algoritma paralel: inisialisasi $p$ thread; tingkat $L$ berurutan; pembagian indeks $i$; pertukaran larik tiap tingkat}
+\end{figure}
+
+\subsection{Prosedur pengukuran waktu}
+Gambar~1 menggambarkan \textbf{satu kali} perhitungan penuh koefisien. Pengujian numerik menambah parameter:
+
+\begin{enumerate}[noitemsep]
+    \item \textbf{Perhitungan penuh} = satu kali alur Gambar~1 (semua tingkat $L$), menghasilkan $[a_0,\ldots,a_n]$.
+    \item \textbf{Pengulangan dalam} ($m=5$) --- dalam satu interval pengukuran: jalankan perhitungan penuh $m$ kali berturut-turut; dicatat \textbf{total waktu} $m$ run.
+    \item \textbf{Pengulangan luar} ($r=10$) --- interval (2) diulang $r$ kali; nilai di tabel adalah \textbf{rata-rata} dari $r$ total waktu.
+\end{enumerate}
+
+\begin{bluebox}
+\textbf{Alasan:} Pengulangan luar merata-ratakan fluktuasi pengukuran; pengulangan dalam memperbesar kerja per interval agar estimasi $T_1$ dan $T_p$ lebih stabil. Keduanya hanya untuk eksperimen, bukan bagian definisi algoritma Newton.
+\end{bluebox}
+
+Baseline $T_1$: $r$ sampel (masing-masing $m$ kali serial penuh), dirata-rata. Untuk setiap $p$: pola sama pada jalur paralel.
+
+% =====================================================
+\section{Implementasi Numerik dan Pengujian}
+% =====================================================
+
+\subsection{Parameter eksperimen}
+\begin{itemize}[noitemsep]
+    \item Ukuran masalah: $n=32768$ titik interpolasi.
+    \item Variasi jumlah thread (worker): $p\in\{1,2,4,8\}$.
+    \item Pengulangan pengukuran: $r=10$, $m=5$ (Subbab~3.3).
+    \item Fungsi uji dan node seperti Subbab~3.1; hasil koefisien serial dan paralel diverifikasi identik (selisih nol).
+\end{itemize}
+
+\subsection{Catatan implementasi}
+Program \texttt{newton\_parallel.cpp} (C++17, OpenMP \texttt{libomp}) mengimplementasikan Algoritma~1--2 secara langsung: satu region \texttt{\#pragma omp parallel}, loop \texttt{level} di dalam \texttt{\#pragma omp single}, loop $i$ pada \texttt{\#pragma omp taskloop} dengan \texttt{grainsize(4096)}, lalu \texttt{coef[level]=curr[0]} dan \texttt{prev.swap(curr)} setelah setiap tingkat (sinkronisasi implisit \texttt{taskloop}). Baseline $T_1$ diukur \textbf{sekali} (Algoritma~2) dan dipakai sebagai penyebut $S_p$ pada semua baris tabel. Untuk $p=1$, kondisi \texttt{num\_threads}$\leq 1$ memaksa jalur serial meskipun \texttt{parallel=true}, sehingga $T_p=T_1$ dan $S_p=1$.
+
+% =====================================================
+\section{Hasil Simulasi dan Analisis}
+% =====================================================
+
+\subsection{Data Eksperimen}
+Fungsi uji $f(x)=x^3-2x+1$; node $x_i=i$; $n=32768$; $r=10$, $m=5$; $p\in\{1,2,4,8\}$. Setiap tingkat memakai pembagian kerja paralel (tanpa ambang batas adaptif).
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{ccccc}
+\toprule
+\rowcolor{headergray}
+\textbf{Thread ($p$)} & \textbf{$T_1$ (s)} & \textbf{$T_p$ (s)} & \textbf{$S_p$} & \textbf{$E_p$} \\
+\midrule
+1 & 0,911 & 0,911 & 1,00 & 100\% \\
+2 & 0,911 & 0,677 & 1,35 & 67\% \\
+4 & 0,911 & 0,593 & 1,54 & 38\% \\
+8 & 0,911 & 1,396 & 0,65 & 8\% \\
+\bottomrule
+\end{tabular}
+\caption{Hasil pengujian numerik. $T_1=0{,}911$\,s (baseline serial, diukur sekali).}
+\end{table}
+
+\subsection{Grafik}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{grafik_waktu.png}
+\caption{Perbandingan $T_1$ dan $T_p$ terhadap jumlah thread $p$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{grafik_speedup.png}
+\caption{Percepatan $S_p$ terhadap $p$. Garis putus di $S_p=1$ adalah \textbf{batas impas}. Ideal linear: $S_p=p$.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{grafik_efisiensi.png}
+\caption{Efisiensi $E_p$ terhadap $p$ (garis putus = 100\%)}
+\end{figure}
+
+
+\subsection{Analisis Hasil}
+\begin{itemize}[noitemsep]
+    \item \textbf{$p=2$:} $T_p=0{,}677$\,s, $S_p=1{,}35$, $E_p=67\%$.
+    \item \textbf{$p=4$:} terbaik --- $T_p=0{,}593$\,s, $S_p=1{,}54$, $E_p=38\%$ (ideal linear $S_p=4$).
+    \item \textbf{$p=8$:} $T_p=1{,}396$\,s $> T_1$, $S_p=0{,}65$ --- eksekusi paralel \textbf{lebih lambat} dari serial.
+\end{itemize}
+
+Pada grafik percepatan, garis $S_p=1$ adalah batas impas dan garis $S_p=p$ adalah target ideal linear. Untuk $p=8$, $S_p<1$ menunjukkan penambahan thread tidak menguntungkan.
+
+Secara matematis, $S_p$ terbatas oleh fraksi kerja yang \textbf{harus serial}. Misalkan fraksi serial $s$ dan fraksi yang dapat diparalelkan $(1-s)$, maka menurut hukum Amdahl:
+\[
+S_p \leq \frac{1}{s + \dfrac{1-s}{p}}.
+\]
+Pada algoritma ini, $s>0$ karena rantai $n-1$ tingkat dieksekusi berurutan. Selain itu, jumlah operasi per tingkat $L$ adalah $(n-L)$, sehingga tingkat akhir memberi sedikit kerja bagi banyak thread; waktu tunggu antar-tingkat menambah $T_p$ tanpa menambah perhitungan divided difference. Kombinasi ketergantungan antar-tingkat, penurunan $(n-L)$, dan koordinasi setelah setiap $L$ menjelaskan mengapa $S_p$ jauh di bawah $p$ dan bahkan $S_8<1$.
+
+% =====================================================
+\section{Analisis Kompleksitas}
+% =====================================================
+
+\subsection{Kompleksitas waktu dan ruang}
+Pada tingkat $L$, terdapat $(n-L)$ nilai $\mathrm{curr}[i]$ yang dihitung, masing-masing membutuhkan $O(1)$ operasi aritmetika. Jumlah total operasi:
+\[
+\sum_{L=1}^{n-1}(n-L) = \frac{n(n-1)}{2},
+\]
+sehingga \textbf{kompleksitas waktu serial} adalah $\Theta(n^2)$. Dengan skema dua larik, \textbf{kompleksitas ruang} adalah $O(n)$, bukan $O(n^2)$ untuk menyimpan seluruh tabel divided difference.
+
+\subsection{Kompleksitas waktu paralel}
+Misalkan $p$ thread dan pembagian ideal pada indeks $i$ di setiap tingkat. Waktu pada tingkat $L$ secara ideal $\approx (n-L)/p$, sehingga
+\[
+T_p^{\mathrm{ideal}} = \sum_{L=1}^{n-1} O\!\left(\frac{n-L}{p}\right) = O\!\left(\frac{n^2}{p}\right).
+\]
+Namun algoritma memiliki \textbf{rantai serial} $n-1$ tingkat: tingkat $L+1$ tidak dapat dimulai sebelum tingkat $L$ selesai. Fraksi waktu yang tidak dapat dipangkas oleh $p$ menciptakan batas atas $S_p$ melalui Amdahl.
+
+Dalam model waktu nyata, dapat ditulis:
+\[
+T_p = \underbrace{\frac{c\,n^2}{p}}_{\text{kerja terbagi}} + \underbrace{c'\,(n-1)}_{\text{rantai tingkat }L} + \underbrace{c''\,(n-1)}_{\text{koordinasi per tingkat}},
+\]
+dengan konstanta $c,c',c''$ bergantung pada mesin. Suku $c'(n-1)$ berasal dari ketergantungan data antar-tingkat; suku $c''(n-1)$ dari penyelesaian semua $i$ sebelum lanjut ke $L+1$. Saat $p$ besar tetapi $(n-L)$ kecil pada tingkat akhir, suku pembagian kerja kecil sementara suku koordinasi tetap, sehingga $T_p$ dapat melebihi $T_1$ (teramati pada $p=8$).
+
+\subsection{Ringkasan}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Aspek} & \textbf{Serial} & \textbf{Paralel ($p$ thread)} \\
+\midrule
+Waktu & $\Theta(n^2)$ & $\Omega(n^2/p)$ ideal; terbatas Amdahl + koordinasi \\
+Ruang & $O(n)$ & $O(n)$ \\
+Ketergantungan & --- & Rantai $L$ serial; indeks $i$ paralel per $L$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+% =====================================================
+\newpage
+\section{Kesimpulan}
+% =====================================================
+
+\begin{enumerate}[label=\arabic*.]
+    \item Newton Divided Difference membentuk koefisien polinom melalui tabel divided difference bertingkat dengan kompleksitas waktu $\Theta(n^2)$ dan ruang $O(n)$ pada skema dua larik.
+    \item Elemen pada \textbf{tingkat yang sama} dapat dihitung secara independen dan dibagi ke $p$ thread; \textbf{antar-tingkat} tetap berurutan karena ketergantungan data.
+    \item Pengujian dengan $n=32768$ dan $p\in\{1,2,4,8\}$ menunjukkan koefisien serial dan paralel identik; $T_1$ diukur sekali sebagai baseline.
+    \item Hasil terbaik pada \textbf{$p=4$}: $S_p\approx 1{,}54$, $E_p\approx 38\%$.
+    \item Pada \textbf{$p=8$}, $S_p\approx 0{,}65$ dan $T_p>T_1$: penambahan thread tidak mengimbangi waktu koordinasi dan kerja yang mengecil per tingkat.
+    \item Percepatan terbatas oleh hukum Amdahl (rantai tingkat $L$ serial), penurunan jumlah operasi $(n-L)$, dan koordinasi setelah setiap tingkat---bukan oleh kesalahan numerik algoritma Newton.
+\end{enumerate}
+
+\begin{thebibliography}{9}
+\bibitem{burden}
+R.~L. Burden and J.~D. Faires, \textit{Numerical Analysis}, Brooks/Cole, 2011.
+\bibitem{chapra}
+S.~C. Chapra and R.~P. Canale, \textit{Numerical Methods for Engineers}, McGraw-Hill, 2015.
+\bibitem{cormen}
+T.~H. Cormen et al., \textit{Introduction to Algorithms}, MIT Press, 2009.
+\end{thebibliography}
+
+\end{document}
