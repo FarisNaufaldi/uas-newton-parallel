@@ -173,9 +173,9 @@ Pada setiap \textbf{tingkat} tabel, elemen-elemen dapat dihitung secara independ
 % =====================================================
 
 \subsection{Interpolasi dan Newton Divided Difference}
-Diberikan titik $(x_0,y_0),\ldots,(x_n,y_n)$ dengan $x_i$ berbeda. Polinom interpolasi Newton:
+Diberikan titik $(x_0,y_0),\ldots,(x_{n-1},y_{n-1})$ dengan $x_i$ berbeda ($n$ titik, sesuai \texttt{x.size()} pada program). Polinom interpolasi Newton:
 \[
-P_n(x)=a_0+a_1(x-x_0)+a_2(x-x_0)(x-x_1)+\cdots+a_n\prod_{j=0}^{n-1}(x-x_j).
+P(x)=a_0+a_1(x-x_0)+a_2(x-x_0)(x-x_1)+\cdots+a_{n-1}\prod_{j=0}^{n-2}(x-x_j).
 \]
 Koefisien $a_k$ diperoleh dari divided difference $f[x_0,\ldots,x_k]$, dengan rekursi
 \[
@@ -310,10 +310,12 @@ $\texttt{coef}[0] \leftarrow y[0]$\;
   }
 }
 \BlankLine
+\tcp{di \texttt{main}: verifikasi 8 thread, warm-up, lalu benchmark}
 $T_{1,\mathrm{baseline}} \leftarrow$ \texttt{measure\_serial\_baseline}($n{=}32768$, \texttt{repeat}$=10$, \texttt{inner\_iters}$=5$)\;
 \ForEach{$p \in \{1,2,4,8\}$}{
   jalankan \texttt{run\_benchmark\_parallel} dengan \texttt{num\_threads} $= p$ dan $T_{1,\mathrm{baseline}}$ yang sama\;
 }
+\tcp{tulis \texttt{hasil\_benchmark.csv} setelah loop}
 \end{algorithm}
 
 \begin{figure}[H]
@@ -357,13 +359,14 @@ $T_{1,\mathrm{baseline}} \leftarrow$ \texttt{measure\_serial\_baseline}($n{=}327
 \end{tikzpicture}
 \end{adjustbox}
 \caption{Alur algoritma paralel (cabang OpenMP): satu region \texttt{parallel}; tingkat \texttt{level} berurutan; \texttt{taskloop} pada $i$; swap buffer tiap tingkat}
+\label{fig:alur}
 \end{figure}
 
 \subsection{Prosedur pengukuran waktu}
-Gambar~1 menggambarkan \textbf{satu kali} perhitungan penuh koefisien. Pengujian numerik menambah parameter:
+Gambar~\ref{fig:alur} menggambarkan \textbf{satu kali} perhitungan penuh koefisien. Pengujian numerik menambah parameter:
 
 \begin{enumerate}[noitemsep]
-    \item \textbf{Perhitungan penuh} = satu kali alur Gambar~1 (semua tingkat \texttt{level}), menghasilkan $[a_0,\ldots,a_{n-1}]$.
+    \item \textbf{Perhitungan penuh} = satu kali alur Gambar~\ref{fig:alur} (semua tingkat \texttt{level}), menghasilkan $[a_0,\ldots,a_{n-1}]$.
     \item \textbf{Pengulangan dalam} ($m=5$) --- dalam satu interval pengukuran: jalankan perhitungan penuh $m$ kali berturut-turut; dicatat \textbf{total waktu} $m$ run.
     \item \textbf{Pengulangan luar} ($r=10$) --- interval (2) diulang $r$ kali; nilai di tabel adalah \textbf{rata-rata} dari $r$ total waktu.
 \end{enumerate}
@@ -378,18 +381,102 @@ Baseline $T_1$: $r$ sampel (masing-masing $m$ kali serial penuh), dirata-rata. U
 \section{Implementasi Numerik dan Pengujian}
 % =====================================================
 
+\subsection{Arsitektur program}
+Program ini berjalan pada \textbf{satu laptop} (MacBook Pro M1). Gambar~\ref{fig:arsitektur} menampilkan empat lapisan \textbf{3D isometrik} sesuai alur program: \texttt{main} mengaktifkan thread OpenMP, thread mengakses data di shared memory, lalu dieksekusi oleh core CPU. File \texttt{hasil\_benchmark.csv} dan grafik ditulis setelah benchmark; \texttt{output\_polinom\_newton.txt} (contoh $n=8$) ditulis lebih awal di \texttt{main}, sebelum loop benchmark.
+
+\newcommand{\isoboxdraw}[5]{%
+  \begin{scope}[shift={(0,#1)}]
+    \fill[#5] (3.4,0.48) -- (3.82,0.74) -- (3.82,-0.22) -- (3.4,-0.48) -- cycle;
+    \fill[#4] (-3.4,0.48) -- (-2.98,0.74) -- (3.82,0.74) -- (3.4,0.48) -- cycle;
+    \fill[#3] (-3.4,-0.48) rectangle (3.4,0.48);
+    \draw[#2, line width=0.85pt] (-3.4,-0.48) rectangle (3.4,0.48);
+    \draw[#2, line width=0.85pt] (-3.4,0.48) -- (-2.98,0.74) -- (3.82,0.74) -- (3.4,0.48);
+    \draw[#2, line width=0.85pt] (3.4,0.48) -- (3.82,0.74) -- (3.82,-0.22) -- (3.4,-0.48);
+  \end{scope}
+}
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=0.95\linewidth,center}
+\begin{tikzpicture}[
+    font=\footnotesize,
+    txt/.style={align=center, text width=6.6cm},
+    arr/.style={->, very thick, myblue},
+    outarr/.style={->, thick, myorange}
+]
+    \node[font=\bfseries\small, myblue] at (0,6.9)
+    {MacBook Pro M1 --- arsitektur 3D (satu komputer)};
+
+    % Urutan sesuai program: Program → Thread → Shared memory → CPU
+    \isoboxdraw{5.45}{myblue}{lightblue!92}{lightblue!62}{lightblue!40}
+    \isoboxdraw{2.95}{mygreen}{lightgreen!92}{lightgreen!62}{lightgreen!40}
+    \isoboxdraw{0.45}{myred}{lightred!92}{lightred!62}{lightred!40}
+    \isoboxdraw{-2.05}{myorange}{lightorange!92}{lightorange!62}{lightorange!40}
+
+    \node[txt] at (0,5.45) {\textbf{Lapis 1: Program}\\[0.06cm]\texttt{newton\_parallel} / \texttt{main} (satu proses)};
+    \node[txt] at (0,2.95) {\textbf{Lapis 2: Thread OpenMP}\\[0.06cm]$p = 1,\,2,\,4,\,8$; \texttt{taskloop} pada indeks $i$};
+    \node[txt] at (0,0.45) {\textbf{Lapis 3: Shared memory}\\[0.06cm]\texttt{x}, \texttt{y}, \texttt{prev}, \texttt{curr}, \texttt{coef}};
+    \node[txt] at (0,-2.05) {\textbf{Lapis 4: CPU (8 core M1)}\\[0.06cm]menjalankan instruksi thread};
+
+    % Panah utama
+    \draw[arr] (0,4.97) -- (0,3.43)
+      node[midway, right, font=\scriptsize, align=left, xshift=5pt] {aktifkan\\OpenMP};
+
+    \draw[arr] (0,2.47) -- (0,0.93)
+      node[midway, right, font=\scriptsize, align=left, xshift=5pt] {baca/tulis\\data};
+
+    \draw[arr] (0,-0.03) -- (0,-1.57)
+      node[midway, right, font=\scriptsize, align=left, xshift=5pt] {eksekusi\\di core};
+
+    % Blok 3D keluaran akhir
+    \begin{scope}[shift={(0,-4.45)}]
+      \fill[gray!20] (2.15,0.80) -- (2.50,1.05) -- (2.50,-0.80) -- (2.15,-1.05) -- cycle;
+      \fill[gray!12] (-2.15,0.80) -- (-1.80,1.05) -- (2.50,1.05) -- (2.15,0.80) -- cycle;
+      \fill[white] (-2.15,-1.05) rectangle (2.15,0.80);
+    
+      \draw[grayline, thick] (-2.15,-1.05) rectangle (2.15,0.80);
+      \draw[grayline, thick] (-2.15,0.80) -- (-1.80,1.05) -- (2.50,1.05) -- (2.15,0.80);
+      \draw[grayline, thick] (2.15,0.80) -- (2.50,1.05) -- (2.50,-0.80) -- (2.15,-1.05);
+    
+      \node[
+          align=center,
+          text width=3.9cm,
+          font=\scriptsize,
+          inner sep=2pt
+      ] at (0,-0.10) {%
+          \textbf{Keluaran akhir}\\[0.12cm]
+          \texttt{hasil\_benchmark.csv}\\
+          \texttt{output\_polinom\_newton.txt}\\
+          \texttt{grafik\_*.png} (via \texttt{make plot})
+      };
+    \end{scope}
+    
+    \draw[outarr] (0,-2.53) -- (0,-3.40);
+
+
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Pemetaan implementasi program ke arsitektur shared-memory (program $\rightarrow$ thread OpenMP $\rightarrow$ memori bersama $\rightarrow$ CPU; keluaran file setelah selesai).}
+\label{fig:arsitektur}
+\end{figure}
+
+\begin{bluebox}
+\textbf{Inti yang perlu diingat:} (1) Satu proses \texttt{newton\_parallel}, satu ruang memori bersama. (2) \texttt{omp parallel} + \texttt{taskloop} membagi kerja indeks $i$. (3) Thread mengakses \texttt{prev}/\texttt{curr} di RAM; core CPU mengeksekusi thread. (4) Benchmark CSV/grafik setelah pengukuran; contoh polinom TXT ($n=8$) lebih awal. (5) Benchmark memvariasikan $p\in\{1,2,4,8\}$, bukan banyak komputer.
+\end{bluebox}
+
 \subsection{Parameter eksperimen}
 \begin{itemize}[noitemsep]
     \item Ukuran masalah: $n=32768$ titik interpolasi.
     \item Variasi jumlah thread (worker): $p\in\{1,2,4,8\}$.
     \item Pengulangan pengukuran: $r=10$, $m=5$ (Subbab~3.4); argumen program \texttt{./newton\_parallel [n] [repeat] [inner\_iters]}.
     \item Fungsi uji dan node seperti Subbab~3.1; hasil koefisien serial dan paralel diverifikasi identik (\texttt{max\_abs\_diff}$=0$).
-    \item Contoh polinom terbaca: \texttt{output\_polinom\_newton.txt} dengan $n=8$ titik (\texttt{DEFAULT\_N\_OUTPUT}), terpisah dari benchmark $n=32768$.
+    \item Contoh polinom: \texttt{output\_polinom\_newton.txt} dengan $n=8$ (\texttt{DEFAULT\_N\_OUTPUT}), ditulis sebelum benchmark; terpisah dari $n_{\mathrm{bench}}=32768$.
+    \item Grafik \texttt{grafik\_*.png} dihasilkan oleh \texttt{plot\_benchmark.py} (\texttt{make plot}), membaca \texttt{hasil\_benchmark.csv}.
 \end{itemize}
 
 \newpage
 \subsection{Catatan implementasi}
-Program \texttt{newton\_parallel.cpp} (C++17, OpenMP \texttt{libomp}) mengimplementasikan Algoritma~1--2 secara langsung: satu region \texttt{\#pragma omp parallel}, loop \texttt{level} di dalam \texttt{\#pragma omp single}, loop $i$ pada \texttt{\#pragma omp taskloop} dengan \texttt{grainsize(4096)}, lalu \texttt{coef[level]=curr[0]} dan \texttt{prev.swap(curr)} setelah setiap tingkat (sinkronisasi implisit \texttt{taskloop}). Sebelum benchmark, program melakukan \textbf{warm-up} serial dan paralel (8 thread) serta verifikasi koefisien paralel 8 thread vs serial. Waktu dicatat dalam milidetik di dalam program, ditampilkan dalam \textbf{detik} pada tabel/CSV (\texttt{ms\_to\_sec}). Baseline $T_1$ diukur \textbf{sekali} (Algoritma~2) dan dipakai sebagai penyebut $S_p$ pada semua baris tabel. Untuk $p=1$, kondisi \texttt{num\_threads}$\leq 1$ memaksa jalur serial meskipun \texttt{parallel=true}, sehingga $T_p=T_1$ dan $S_p=1$.
+Program \texttt{newton\_parallel.cpp} (C++17, OpenMP \texttt{libomp}; fallback GCD/\texttt{std::thread} jika OpenMP tidak tersedia) mengimplementasikan Algoritma~1--2 secara langsung: satu region \texttt{\#pragma omp parallel}, loop \texttt{level} di dalam \texttt{\#pragma omp single}, loop $i$ pada \texttt{\#pragma omp taskloop} dengan \texttt{grainsize(4096)}, lalu \texttt{coef[level]=curr[0]} dan \texttt{prev.swap(curr)} setelah setiap tingkat (sinkronisasi implisit \texttt{taskloop}). Sebelum benchmark, program melakukan \textbf{warm-up} serial dan paralel (8 thread) serta verifikasi koefisien paralel 8 thread vs serial. Waktu dicatat dalam milidetik di dalam program, ditampilkan dalam \textbf{detik} pada tabel/CSV (\texttt{ms\_to\_sec}). Baseline $T_1$ diukur \textbf{sekali} (Algoritma~2) dan dipakai sebagai penyebut $S_p$ pada semua baris tabel. Untuk $p=1$, kondisi \texttt{num\_threads}$\leq 1$ memaksa jalur serial meskipun \texttt{parallel=true}, sehingga $T_p=T_1$ dan $S_p=1$.
 
 % =====================================================
 \section{Hasil Simulasi dan Analisis}
