@@ -100,7 +100,7 @@
 {\large \textbf{
 PERANCANGAN PROGRAM PARALLEL POLYNOMIAL INTERPOLATION\\[0.2cm]
 DENGAN NEWTON DIVIDED DIFFERENCE METHODS\\[0.2cm]
-DENGAN MODEL KOMPUTASI PARALEL
+MENGGUNAKAN OPENMP
 }}\\[3cm]
 {\large \textbf{
 Muhammad Faris Naufaldi\\
@@ -200,17 +200,15 @@ dengan $T_1$ waktu eksekusi serial dan $T_p$ waktu eksekusi dengan $p$ thread. P
 \subsection{Problem}
 Diberikan $n$ titik data $(x_i,y_i)$, $i=0,\ldots,n-1$ (sesuai \texttt{x.size()} pada program), hitung koefisien Newton $[a_0,\ldots,a_{n-1}]$. Fungsi uji: $f(x)=x^3-2x+1$, dengan node $x_i=i$ agar stabil untuk $n$ besar.
 
-\subsection{Skema dua larik per tingkat}
+\subsection{Skema Dua Array per tingkat}
 Data awal: $\mathrm{prev}[i]=y_i$. Untuk setiap tingkat $\texttt{level}=1,\ldots,n-1$ (sesuai loop program):
 \[
 \mathrm{curr}[i]=\frac{\mathrm{prev}[i+1]-\mathrm{prev}[i]}{x_{i+\texttt{level}}-x_i}, \quad
 a_{\texttt{level}}=\mathrm{curr}[0],
 \]
-lalu $\mathrm{prev}$ dan $\mathrm{curr}$ ditukar peran (\texttt{prev.swap(curr)}). Perulangan \textbf{tingkat} dieksekusi secara \textbf{berurutan} ($\texttt{level}=1,\ldots,n-1$). Jika \texttt{parallel} dan \texttt{num\_threads}$>1$, perulangan \textbf{indeks} $i$ pada setiap tingkat diparalelkan dengan OpenMP \texttt{taskloop} dan \texttt{grainsize(4096)} (bukan pembagian blok manual per thread).
+lalu $\mathrm{prev}$ dan $\mathrm{curr}$ ditukar peran (\texttt{prev.swap(curr)}). Perulangan \textbf{tingkat} dieksekusi secara \textbf{berurutan} ($\texttt{level}=1,\ldots,n-1$) karena setiap tingkat memiliki \emph{data dependency} terhadap hasil tingkat sebelumnya. Jika \texttt{parallel} dan \texttt{num\_threads}$>1$, perulangan \textbf{indeks} $i$ pada setiap tingkat diparalelkan menggunakan OpenMP \texttt{taskloop} dengan \texttt{grainsize(4096)} (bukan pembagian blok manual per thread). Parallelisme dilakukan pada elemen-elemen dalam tingkat yang sama karena setiap perhitungan $\mathrm{curr}[i]$ bersifat independen dan hanya membaca data dari $\mathrm{prev}$.
 
-\begin{bluebox}
-\textbf{Catatan desain:} Tidak ada ambang batas adaptif yang mematikan paralelisasi pada tingkat akhir. Setiap tingkat---termasuk yang hanya memiliki sedikit elemen---tetap memakai pembagian kerja yang sama, karena koordinasi global hanya dilakukan sekali untuk seluruh rantai $L$, bukan diulang tiap tingkat.
-\end{bluebox}
+Nilai $4096$ dipilih sebagai parameter \emph{tuning} yang sesuai dengan ukuran eksperimen ($n=32768$). Dengan \texttt{grainsize(4096)}, pada tingkat awal jumlah task kira-kira $(n-1)/4096 \approx 8$ (karena $\texttt{count}=n-\texttt{level}\approx 32767$), sehingga masih cukup untuk menjaga parallelisme antar-thread tanpa menghasilkan terlalu banyak task kecil yang dapat meningkatkan overhead \emph{task creation} dan \emph{scheduling}. Pada tingkat-tingkat berikutnya nilai $\texttt{count}$ mengecil sehingga jumlah task ikut berkurang; hal ini wajar karena beban kerja per tingkat memang menurun.
 
 \noindent\textbf{Repositori program:} Kode sumber lengkap (C++17, OpenMP), benchmark, dan grafik tersedia di repositori GitHub berikut:\\
 \url{https://github.com/FarisNaufaldi/uas-newton-parallel/tree/main}
@@ -222,10 +220,10 @@ Pseudocode berikut mengikuti fungsi \texttt{newton\_coef\_compute} dan cabang Op
 \caption{\texttt{newton\_coef\_compute} --- inti perhitungan koefisien}
 \KwIn{vektor $x$, $y$; ukuran $n = |x|$; \texttt{num\_threads}; flag \texttt{parallel}}
 \KwOut{vektor \texttt{coef} $[a_0,\ldots,a_{n-1}]$}
-\KwData{vektor \texttt{prev}, \texttt{curr} (buffer sudah dialokasi)}
+\KwData{vektor \texttt{prev}, \texttt{curr}}
 \texttt{coef} $\leftarrow$ panjang $n$\;
 \texttt{prev} $\leftarrow y$\;
-\texttt{curr} $\leftarrow$ alokasi jika $|\texttt{curr}| < n$\;
+\texttt{curr} $\leftarrow$ pastikan curr memiliki ukuran n\;
 $\texttt{coef}[0] \leftarrow y[0]$\;
 \BlankLine
 \Proc{\texttt{compute\_range}(\texttt{level}, \texttt{i\_begin}, \texttt{i\_end})}{
@@ -267,7 +265,7 @@ $\texttt{coef}[0] \leftarrow y[0]$\;
 \end{algorithm}
 
 \begin{algorithm}[H]
-\caption{Pembangkitan data dan benchmark (fungsi \texttt{main})}
+\caption{Benchmark dan Evaluasi Kinerja Paralel}
 \Fn{\texttt{generate\_data}($x$, $y$, $n$)}{
   \For{$i \leftarrow 0$ \KwTo $n-1$}{
     $x[i] \leftarrow i$\;
@@ -447,7 +445,7 @@ Program ini berjalan pada \textbf{satu laptop} (MacBook Pro M1). Gambar~\ref{fig
           \textbf{Keluaran akhir}\\[0.12cm]
           \texttt{hasil\_benchmark.csv}\\
           \texttt{output\_polinom\_newton.txt}\\
-          \texttt{grafik\_*.png} (via \texttt{make plot})
+          \texttt{grafik\_.png}
       };
     \end{scope}
     
@@ -461,7 +459,7 @@ Program ini berjalan pada \textbf{satu laptop} (MacBook Pro M1). Gambar~\ref{fig
 \end{figure}
 
 \begin{bluebox}
-\textbf{Inti yang perlu diingat:} (1) Satu proses \texttt{newton\_parallel}, satu ruang memori bersama. (2) \texttt{omp parallel} + \texttt{taskloop} membagi kerja indeks $i$. (3) Thread mengakses \texttt{prev}/\texttt{curr} di RAM; core CPU mengeksekusi thread. (4) Benchmark CSV/grafik setelah pengukuran; contoh polinom TXT ($n=8$) lebih awal. (5) Benchmark memvariasikan $p\in\{1,2,4,8\}$, bukan banyak komputer.
+\textbf{Inti yang perlu diingat:} Program paralel dijalankan sebagai satu proses dengan satu shared memory. Ketika OpenMP diaktifkan, beberapa thread dibentuk untuk membagi pekerjaan perhitungan indeks $i$ pada setiap level divided difference menggunakan \texttt{taskloop}. Setiap thread menghitung bagiannya secara independen menggunakan data pada \texttt{prev}, lalu hasilnya dituliskan ke \texttt{curr} di shared memory. Setelah seluruh thread selesai pada level tersebut, hasil digunakan untuk level berikutnya melalui \texttt{SWAP(prev,curr)}. Benchmark dilakukan untuk variasi jumlah thread $p\in\{1,2,4,8\}$.
 \end{bluebox}
 
 \subsection{Parameter eksperimen}

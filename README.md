@@ -27,7 +27,36 @@ Bahasa: **C++17 + OpenMP** (`taskloop` pada loop `i` tiap `level`).
 
 Benchmark memakai ribuan titik; file polinom sengaja kecil agar mudah dibaca dosen.
 
-## Cara menjalankan program
+## Cara menjalankan program dan menghasilkan grafik
+
+### Ringkasan (setelah dependency terpasang)
+
+```bash
+cd "/Users/a/ranalog uas cursor"   # sesuaikan path folder Anda
+make run                           # kompilasi + benchmark → hasil_benchmark.csv
+make plot                          # baca CSV → grafik_*.png
+```
+
+Atau dalam satu baris:
+
+```bash
+make run && make plot
+```
+
+**Keluaran yang dihasilkan:**
+
+| Setelah | File |
+|---------|------|
+| `make run` | `hasil_benchmark.csv`, `output_polinom_newton.txt` + tabel di terminal |
+| `make plot` | `grafik_waktu.png`, `grafik_speedup.png`, `grafik_efisiensi.png`, `grafik_komparasi.png` |
+
+Buka grafik dari Finder atau:
+
+```bash
+open grafik_waktu.png grafik_speedup.png grafik_efisiensi.png grafik_komparasi.png
+```
+
+---
 
 ### Langkah 1 — Masuk ke folder proyek
 
@@ -42,16 +71,24 @@ xcode-select --install
 brew install libomp
 ```
 
+Untuk grafik, `make plot` otomatis membuat virtualenv Python dan menginstal `matplotlib` (target `make venv`).
+
 ### Langkah 3 — Kompilasi
 
 ```bash
 make
 ```
 
-### Langkah 4 — Jalankan program
+### Langkah 4 — Jalankan benchmark
 
 ```bash
 ./newton_parallel
+```
+
+atau:
+
+```bash
+make run
 ```
 
 Program akan:
@@ -63,7 +100,25 @@ Program akan:
 5. Mengukur **baseline serial sekali**, lalu benchmark untuk thread **1, 2, 4, 8**
 6. Menampilkan tabel (**waktu dalam detik**) dan menyimpan `hasil_benchmark.csv`
 
-**Argumen opsional:**
+**Catatan:** Benchmark memakan waktu beberapa menit (`n=32768`, `repeat=10`, `inner_iters=5`). Tunggu sampai muncul baris `File tersimpan:`.
+
+### Langkah 5 — Buat grafik dari CSV
+
+Pastikan `hasil_benchmark.csv` sudah ada (dari Langkah 4), lalu:
+
+```bash
+make plot
+```
+
+Skrip `plot_benchmark.py` membaca `hasil_benchmark.csv` dan menulis empat file PNG di folder yang sama.
+
+Jika ingin menggambar ulang tanpa menjalankan benchmark lagi:
+
+```bash
+make plot
+```
+
+### Argumen opsional program
 
 ```bash
 ./newton_parallel [n_benchmark] [repeat] [inner_iters]
@@ -81,10 +136,7 @@ Contoh (default):
 | `repeat` | 10 | Pengulangan luar (rata-rata waktu) |
 | `inner_iters` | 5 | Pengulangan dalam per pengukuran |
 
-```bash
-make run    # kompilasi + jalankan
-make plot   # grafik dari CSV (opsional)
-```
+Setelah mengubah argumen, jalankan ulang `./newton_parallel` (atau `make run`) lalu `make plot` agar grafik mengikuti data terbaru.
 
 ## Membaca output benchmark
 
@@ -149,16 +201,14 @@ Setiap level memakai `taskloop` (termasuk level akhir dengan sedikit elemen). `g
 
 ## Grafik benchmark
 
+Dihasilkan oleh `make plot` (lihat **Langkah 5** di atas). Membutuhkan `hasil_benchmark.csv` dari `make run` / `./newton_parallel`.
+
 | File | Isi |
 |------|-----|
 | `grafik_waktu.png` | T Serial vs T Parallel (detik) |
 | `grafik_speedup.png` | Speedup vs ideal \(S_p=p\) vs impas \(S_p=1\) |
 | `grafik_efisiensi.png` | Efisiensi (%) per thread |
 | `grafik_komparasi.png` | Ketiga metrik dalam satu gambar |
-
-```bash
-make plot
-```
 
 ## Verifikasi
 
